@@ -692,7 +692,8 @@ const LOOT_CHECKS = [
     return !r.length || "掉了：" + r.join("、");
   }],
   ["第 2 階段 #4 背包點裝備：展開看到底材內建詞綴和擲出來的詞綴（標前綴／後綴、T 幾），再點一次收起來", async ({ page }) => {
-    await page.evaluate(() => { G.S.bag = [G.makeItem(G.hero.id, 30, "rare")]; G.drawBag(); });
+    // 稀有 3 條時可能 3 條都是後綴（POE 規則允許），這種就重擲，不然「前綴、後綴都有標」會偶爾誤報
+    await page.evaluate(() => { let it; do it = G.makeItem(G.hero.id, 30, "rare"); while (!(it.affixes.some(a => a.kind === "prefix") && it.affixes.some(a => a.kind === "suffix"))); G.S.bag = [it]; G.drawBag(); });
     await page.click("#bagBtn");
     await page.click("#bagList .bagItem");
     const t = await page.locator("#bagList .bagItem .mods").innerText().catch(() => "");
@@ -885,6 +886,132 @@ const LOOT_CHECKS = [
     const dead = await page.locator("#bagList .mods li.dead").allInnerTexts();
     const t = await page.locator("#bagList .mods").innerText();
     return (dead.some(x => x.includes("精魂") && x.includes("還沒有作用")) && !dead.some(x => x.includes("最大生命"))) || JSON.stringify({ dead, t });
+  }],
+  ["第 2 階段 #6b 暴擊率：攻擊＝武器底材＋武器上的「+% 暴擊率」；法術＝寶石暴擊率 ×(1＋增加 % 法術暴擊率)", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      gearItem("One_Hand_Maces", 0, [["+#%暴擊率", 1.5]]);
+      const atk = G.critChance(G.hero, "basic");
+      gearItem("Wands", 0, [["增加#%法術暴擊率", 100]]);
+      return { atk, spell: G.critChance(G.hero, "Chaos_Bolt"), gem: DATA.skills.gems.Chaos_Bolt.critPct };
+    });
+    // 木製棍棒 5% ＋ 1.5% ＝ 6.5%；混沌弩箭 7% × 2 ＝ 14%
+    return (Math.abs(r.atk - 0.065) < 1e-9 && Math.abs(r.spell - r.gem * 2 / 100) < 1e-9) || JSON.stringify(r);
+  }],
+  ["第 2 階段 #6b 暴擊傷害：基礎加成 100%（一下 ×2）；「+% 暴擊傷害加成」加上去；暴擊時角色頭上閃「暴擊」", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const S = G.S, h = G.hero;
+      G.critChance = () => 1; // 必定暴擊
+      const a = G.critMult(S, h, "basic");
+      gearItem("Rings", 0, [["+#%的暴擊傷害加成", 50]], "ring1");
+      const b = G.critMult(S, h, "basic");
+      return { a, b, fx: S.fx.filter(f => f.type === "crit").length };
+    });
+    return (r.a === 2 && r.b === 2.5 && r.fx === 2) || JSON.stringify(r);
+  }],
+  ["第 2 階段 #6c 偷取：攻擊打出的物理傷害 × 偷取 %，1 秒內回完；滿血就停", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const S = G.S, h = G.hero; clearField(); S.potions = 0;
+      gearItem("One_Hand_Maces", 0, [["以#%物理傷害偷取生命", 10]]);
+      h.lifeRegen = 0; S.hp = 10;
+      G.leechOnHit(S, h, 100); // 全是物理 → 偷 10
+      G.manaTick(S, h, 0.5); const half = S.hp - 10;
+      G.manaTick(S, h, 0.6); const all = S.hp - 10;
+      S.hp = h.maxLife - 1; G.leechOnHit(S, h, 100); G.manaTick(S, h, 0.5);
+      return { half, all, full: S.hp === h.maxLife, left: S.leech.length };
+    });
+    return (Math.abs(r.half - 5) < 0.01 && Math.abs(r.all - 10) < 0.01 && r.full && r.left === 0) || JSON.stringify(r);
+  }],
+  ["第 2 階段 #6d 怪物有 5 種：腐屍純物理，焦屍、霜屍、雷屍、瘟屍一半物理一半元素／混沌；出怪照權重（一半是腐屍）", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const ids = DATA.monsters.map(m => m.id), sums = DATA.monsters.map(m => Object.values(m.damage).reduce((a, b) => a + b, 0));
+      const cnt = {}; G.S.monsters = [];
+      for (let i = 0; i < 4000; i++) { G.S.packTimer = 0; G.S.monsters = []; const born = G.spawnTick(G.S, 0, DATA.rules, DATA.monsters, 1); cnt[born[0].id] = (cnt[born[0].id] || 0) + 1; }
+      return { ids, sums, corpse: cnt.rotting_corpse / 4000, n: Object.keys(cnt).length };
+    });
+    return (r.ids.length === 5 && r.sums.every(x => Math.abs(x - 1) < 1e-9) && Math.abs(r.corpse - 0.5) < 0.05 && r.n === 5) || JSON.stringify(r);
+  }],
+  ["第 2 階段 #6e 抗性：火焰抗性 50% 時焦屍的火焰那一半少 50%；超過 75% 只算 75%；「全元素抗性」三種都加", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const h = G.hero;
+      gearItem("Rings", 0, [["+#%火焰抗性", 50]], "ring1");
+      const m50 = G.mitigate(h, { phys: 10, fire: 10 });
+      gearItem("Rings", 0, [["+#%全元素抗性", 40]], "ring2");
+      return { m50, res: { ...h.res }, raw: h.resRaw.fire, rows: G.defenceRows(h).map(x => x.join(" ")).join("|") };
+    });
+    return (r.m50.phys === 10 && r.m50.fire === 5 && r.res.fire === 75 && r.raw === 90 && r.res.cold === 40 && r.res.lightning === 40 && r.res.chaos === 0 && r.rows.includes("75%（90）")) || JSON.stringify(r);
+  }],
+  ["第 2 階段 #6f 護甲：防具上的 + 護甲、增加 % 只算這件；物理減傷＝護甲÷(護甲＋12×傷害)，最多 90%；「護甲套用元素」照 %", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const h = G.hero;
+      gearItem("Body_Armours_str", 0, [["+#護甲值", 15], ["增加#%護甲值", 50], ["+#%的護甲值也會套用至元素傷害", 50]]);
+      const ar = h.armour, m = G.mitigate(h, { phys: 10, fire: 10 });
+      return { ar, phys: m.phys, fire: m.fire, cap: G.armourReduction(1e9, 1) };
+    });
+    // 生鏽胸甲 45：(45＋15)×1.5 ＝ 90；10 物理減 90/(90＋120) → 10 × (1 − 0.4286)；火焰用 45 護甲算 → 10 × (1 − 45/165)
+    return (r.ar === 90 && Math.abs(r.phys - 10 * (1 - 90 / 210)) < 1e-9 && Math.abs(r.fire - 10 * (1 - 45 / 165)) < 1e-9 && r.cap === 0.9) || JSON.stringify(r);
+  }],
+  ["第 2 階段 #6g 閃避：怪物命中機率＝1.25×命中÷(命中＋0.3×閃避)（5%～100%），用熵決定；沒穿閃避裝一定被打中", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const S = G.S, h = G.hero; clearField(); S.potions = 0;
+      const m = place(0.5, 0, {}); m.attack = 0;
+      const n0 = S.evades || 0; for (let i = 0; i < 50; i++) G.monsterHit(S, h, m, []); const noEva = (S.evades || 0) - n0;
+      gearItem("Body_Armours_dex", 0, [["+#閃避值", 200]]);
+      const chance = G.hitChance(m.accuracy, h.evasion), e0 = S.evades || 0;
+      for (let i = 0; i < 1000; i++) G.monsterHit(S, h, m, []);
+      return { noEva, chance, want: 125 * m.accuracy / (m.accuracy + 0.3 * h.evasion), evadeRate: ((S.evades || 0) - e0) / 1000, min: G.hitChance(1, 1e9) };
+    });
+    return (r.noEva === 0 && Math.abs(r.chance - r.want) < 1e-9 && Math.abs(r.evadeRate - (1 - r.chance / 100)) < 0.01 && r.min === 5) || JSON.stringify(r);
+  }],
+  ["第 2 階段 #6g 偏斜：偏斜值＝閃避 × %；機率＝150×(1−命中÷(命中＋0.12×偏斜值))%；角色攻擊會被怪物閃避，「必定擊中」不會", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const h = G.hero;
+      gearItem("Body_Armours_dex", 0, [["獲得等同#%閃避值的偏斜值", 50]]);
+      const def = h.deflection, want = Math.round(h.evasion / 2), dc = G.deflectChance(100, def);
+      const m = { evasion: 1e6 };
+      gearItem("One_Hand_Maces", 0, []); let hit = 0; for (let i = 0; i < 200; i++) hit += G.heroHits(h, m);
+      G.S.bag.unshift(G.makeBaseItem("One_Hand_Maces", DATA.items.One_Hand_Maces.bases.find(b => b.implicits.some(x => x.template === "必定擊中")), 1));
+      h.level = 80; G.applyLevel(h); G.equipItem(G.S, h, G.S.bag[0].uid);
+      let hit2 = 0; for (let i = 0; i < 200; i++) hit2 += G.heroHits(h, m);
+      return { def, want, dc, wantDc: 150 * (1 - 100 / (100 + 0.12 * def)), hit, hit2 };
+    });
+    return (r.def === r.want && Math.abs(r.dc - r.wantDc) < 1e-9 && r.hit < 30 && r.hit2 === 200) || JSON.stringify(r);
+  }],
+  ["第 2 階段 #6h 能量護盾：先扣護盾、混沌扣 2 倍；被打後 4 秒才充能，每秒 12.5%；有護盾才顯示護盾條", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const S = G.S, h = G.hero; clearField(); S.potions = 0;
+      const barOff = document.getElementById("heroEsBar").hidden;
+      gearItem("Body_Armours_int", 0, [["+#最大能量護盾", 72]]); // 殘破長袍 28 ＋ 72 ＝ 100
+      S.es = h.maxES; G.render(S, h);
+      const barOn = !document.getElementById("heroEsBar").hidden;
+      const hp0 = S.hp, m = place(0.5, 0, {}); m.attack = 30; m.damage = { phys: 1 };
+      G.monsterHit(S, h, m, []); const afterPhys = [S.es, S.hp === hp0];
+      m.damage = { chaos: 1 }; m.attack = 10; G.monsterHit(S, h, m, []); const afterChaos = S.es;
+      G.esTick(S, h, 3.9); const wait = S.es; G.esTick(S, h, 0.2); G.esTick(S, h, 1);
+      return { max: h.maxES, barOff, barOn, afterPhys, afterChaos, wait, regen: S.es - wait };
+    });
+    // 30 物理（沒護甲）扣護盾 30 → 70；10 混沌扣 20 → 50；4 秒內不回，之後 1 秒回 12.5
+    return (r.max === 100 && r.barOff && r.barOn && r.afterPhys[0] === 70 && r.afterPhys[1] && r.afterChaos === 50 && r.wait === 50 && Math.abs(r.regen - 12.5) < 1e-9) || JSON.stringify(r);
+  }],
+  ["第 2 階段 #6i 荊棘：被近戰打到時反彈物理傷害給那隻怪", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const S = G.S, h = G.hero; clearField(); S.potions = 0;
+      gearItem("Body_Armours_str", 0, [["#至#點物理荊棘傷害", 5, 5]]);
+      const m = place(0.5, 0, { baseLife: 100 }); m.attack = 0; m.damage = { phys: 1 };
+      G.monsterHit(S, h, m, []);
+      return { lost: m.maxLife - m.hp };
+    });
+    return r.lost === 5 || JSON.stringify(r);
+  }],
+  ["第 2 階段 #6i 物品稀有度：+100% 時魔法、稀有的權重 ×2；「減少 % 能力值需求」讓需求變低", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const N = 20000, cnt = p => { let n = 0; for (let i = 0; i < N; i++) if (G.rollRarity(p) !== "normal") n++; return n / N; };
+      const R = DATA.loot.rarity, want = (R.magic + R.rare) * 2 / (R.normal + (R.magic + R.rare) * 2);
+      const b = DATA.items.One_Hand_Maces.bases.find(x => x.reqStr >= 20), it = G.makeBaseItem("One_Hand_Maces", b, 60);
+      it.affixes = [{ kind: "suffix", tier: 1, template: "減少#%能力值需求", values: [50] }];
+      const req = G.itemReqs(G.hero, it).find(x => x.name === "力量");
+      return { got: cnt(100), want, req: req.need, base: b.reqStr };
+    });
+    return (Math.abs(r.got - r.want) < 0.02 && r.req === Math.round(r.base / 2)) || JSON.stringify(r);
   }],
   ["第 2 階段 #6 實戰：換上好武器（決鬥者）／法術戒指（女巫），同樣 10 秒打出的傷害至少 1.5 倍", async ({ page }) => {
     const r = await page.evaluate(() => {
