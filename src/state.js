@@ -4,6 +4,7 @@ G.createState = function (hero, rules) {
   return {
     hp: hero.maxLife,
     mp: hero.maxMana,
+    es: hero.maxES || 0, esDelay: 0, // 能量護盾（src/defence.js）
     dead: false,  // 角色倒下時整個遊戲停住
     heroTimer: 0,   // 角色離下一次出手累積了幾秒
     pending: null,  // 下一次出手要放的招（src/skills.js）

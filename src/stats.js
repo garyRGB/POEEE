@@ -24,11 +24,12 @@ window.G = window.G || {};
   G.applyLevel = function (hero) {
     const c = C(), a = c.classes[hero.id], L = hero.level, g = hero.gear || {}; // g：裝備加的（src/gear.js）
     const all = g.all_attr || 0;
-    hero.str = a.str + (g.str || 0) + all; hero.dex = a.dex + all; hero.int = a.int + (g.int || 0) + all;
+    hero.str = a.str + (g.str || 0) + all; hero.dex = a.dex + (g.dex || 0) + all; hero.int = a.int + (g.int || 0) + all;
     hero.maxLife = Math.round((c.lifeBase + c.lifePerLevel * (L - 1) + c.lifePerStr * hero.str + (g.life || 0)) * (1 + (g.inc_life || 0) / 100) * (hero.lifeMult || 1));
     hero.maxMana = Math.round((c.manaBase + c.manaPerLevel * (L - 1) + c.manaPerInt * hero.int + (g.mana || 0)) * (1 + (g.inc_mana || 0) / 100));
     hero.manaRegen = +(hero.maxMana * c.manaRegenPctPerSec / 100 * (1 + (g.inc_mana_regen || 0) / 100)).toFixed(2);
-    hero.lifeRegen = g.life_regen || 0;
+    hero.lifeRegen = (g.life_regen || 0) + hero.maxLife * (g.life_regen_pct || 0) / 100;
+    if (G.applyDefence) G.applyDefence(hero); // 護甲、閃避、抗性、能量護盾（src/defence.js）
     if (!hero.weapon) hero.weapon = G.findItem(hero.cls.startWeapon.itemClass, hero.cls.startWeapon.id);
     hero.attacksPerSec = hero.weapon.aps || 0;            // 法杖沒有攻速＝不能普通攻擊
     const [lo, hi] = G.weaponRange(hero.weapon);

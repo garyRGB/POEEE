@@ -217,3 +217,5 @@ html,body{height:100%}
 /* 第 2 階段 #6：還沒有作用的詞綴 */
 .bagItem .mods .dead{color:var(--soft);opacity:.55}
 .bagItem .mods em.na{color:var(--soft)}
+.hpb.esb i{background:#8fb3c9} /* 能量護盾條（淡藍灰），在血條上面 */
+.hpb.esb[hidden]{display:none}

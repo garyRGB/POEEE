@@ -16,6 +16,8 @@ window.G = window.G || {};
     $("lv").textContent = hero.level;
     $("heroHp").style.width = Math.max(0, S.hp / hero.maxLife * 100) + "%";
     $("heroHpText").textContent = Math.max(0, Math.round(S.hp));
+    $("heroEsBar").hidden = !hero.maxES; // 能量護盾條：有護盾才顯示
+    if (hero.maxES) { $("heroEs").style.width = Math.max(0, S.es / hero.maxES * 100) + "%"; $("heroEsText").textContent = Math.floor(S.es); }
     $("heroMp").style.width = Math.max(0, S.mp / hero.maxMana * 100) + "%";
     $("heroMpText").textContent = Math.floor(S.mp);
     $("potions").textContent = S.potions;

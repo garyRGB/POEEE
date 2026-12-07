@@ -42,14 +42,14 @@ window.G = window.G || {};
     G.effectsTick(S, dt, killed); // 瘟疫扣血、震地餘震
 
     // 怪物出手：貼身才計時
-    for (const m of S.monsters) {
-      if (!G.inMelee(m)) continue;
+    // 一下扣多少看 src/defence.js（閃避、護甲、抗性、能量護盾）；荊棘可能打死怪，所以用複本跑
+    for (const m of [...S.monsters]) {
+      if (!G.inMelee(m) || m.hp <= 0) continue;
       m.atkTimer += dt;
       const gap = 1 / m.attacksPerSec;
-      while (m.atkTimer >= gap && !S.dead) {
+      while (m.atkTimer >= gap && !S.dead && m.hp > 0) {
         m.atkTimer -= gap;
-        S.hp -= m.attack;
-        if (S.hp <= 0) { S.hp = 0; S.dead = true; }
+        G.monsterHit(S, hero, m, killed);
       }
     }
     return killed;

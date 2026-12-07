@@ -19,6 +19,14 @@ DATA.rules = {
     revives: 0,              // 開局復活道具
     lifePct: 50              // 最大生命是正常的幾 %
   },
+  defence: {                // 防禦（第 2 階段 #6，照 POE2，見 src/defence.js 開頭）
+    minHitPct: 5,            // 閃避再高，怪物至少 5% 打得中（閃避上限 95%）
+    maxDeflectPct: 95,       // 偏斜機率上限
+    deflectLessPct: 40,      // 偏斜的那下傷害少 40%
+    maxArmourPct: 90,        // 護甲減傷上限
+    esRechargeDelaySec: 4,   // 能量護盾：多久沒被打到才開始充能
+    esRechargePctPerSec: 12.5 // 每秒充能最大護盾的幾 %
+  },
   equip: {                  // 穿裝備（第 2 階段 #5）
     checkAttributes: false   // 力量／敏捷／智慧需求要不要擋。POE2 會擋；天賦樹（第 3 階段）能加屬性之前先不擋，只顯示。等級需求一律照 POE2 擋
   },

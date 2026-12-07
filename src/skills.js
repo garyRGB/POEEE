@@ -54,6 +54,13 @@ window.G = window.G || {};
   G.skillCost = (S, hero, id) => Math.round(G.skillManaCost(id, hero.level, G.gemBonus(hero, id)) * G.skillMods(S, id).costMult);
 
   const hitAll = (S, list, dmg, killed) => { for (const m of list) G.hitMonster(S, m, dmg, killed); };
+  // 攻擊打一群：每隻看命中（src/defence.js），打中的算擊中回血、偷取（src/gear.js）。法術不會被閃避，用 hitAll
+  const atkHit = (S, hero, list, dmg, killed) => {
+    let n = 0;
+    for (const m of list) if (G.heroHits(hero, m)) { G.hitMonster(S, m, dmg, killed); n++; }
+    G.gearOnHit(S, hero, n, dmg);
+    return n;
+  };
   const within = (S, c, r) => S.monsters.filter(m => m.hp > 0 && G.dist(m, c) <= r);
   const nearest = (S, rangeM) => {
     let best = null, bd = Infinity;
@@ -66,7 +73,7 @@ window.G = window.G || {};
     projectile(S, hero, id, p) {
       const t = nearest(S, p.rangeM), mo = p.mods;
       return t && { dur: gem(id).castTimeSec / mo.speedMult / G.castSpeedMult(hero), fire(killed) {
-        const [lo, hi] = spellDmg(id, hero), mult = mo.hitMult * mo.dmgMult;
+        const [lo, hi] = spellDmg(id, hero), mult = mo.hitMult * mo.dmgMult * G.critMult(S, hero, id); // 暴擊一次出手擲一次
         // 主目標＋額外投射物打最近的其他怪；每一發可以再連鎖
         const firsts = S.monsters.filter(m => m.hp > 0 && G.dist(m, HERO) <= p.rangeM)
           .sort((a, b) => G.dist(a, HERO) - G.dist(b, HERO)).slice(0, 1 + mo.extraProj);
@@ -99,7 +106,7 @@ window.G = window.G || {};
       const mo = p.mods;
       return { dur: gem(id).castTimeSec / mo.speedMult / G.castSpeedMult(hero), fire(killed) {
         const hit = within(S, c, p.radiusM), [lo, hi] = spellDmg(id, hero);
-        hitAll(S, hit, Math.round(rand(lo, hi) * mo.hitMult * mo.dmgMult * mo.areaMult), killed);
+        hitAll(S, hit, Math.round(rand(lo, hi) * mo.hitMult * mo.dmgMult * mo.areaMult * G.critMult(S, hero, id)), killed);
         S.fx.push({ type: "circle", x: c.x, y: c.y, r: p.radiusM, age: 0, life: 0.35 });
         return `${gem(id).name} 擊中 ${hit.length} 隻`;
       } };
@@ -108,14 +115,13 @@ window.G = window.G || {};
       const t = G.pickTarget(S, hero);
       const mo = p.mods;
       return t && { dur: 1 / (hero.attacksPerSec * (gem(id).attackSpeedPct || 100) / 100) / mo.speedMult, fire(killed) {
-        G.hitMonster(S, t, Math.round(atk(hero, basePct(id, p.hitPctColumn, hero)) * mo.hitMult * mo.dmgMult), killed);
-        G.gearOnHit(S, hero, 1);
+        const crit = G.critMult(S, hero, id);
+        atkHit(S, hero, [t], Math.round(atk(hero, basePct(id, p.hitPctColumn, hero)) * mo.hitMult * mo.dmgMult * crit), killed);
         S.fx.push({ type: "bolt", x: t.x, y: t.y, age: 0, life: 0.2 });
         S.shockCount = (S.shockCount || 0) + 1;
         if (S.shockCount % p.shockEvery) return;
         const hit = within(S, t, p.shockRadiusM);
-        hitAll(S, hit, Math.round(atk(hero, basePct(id, p.shockPctColumn, hero)) * mo.hitMult * mo.dmgMult * mo.areaMult), killed);
-        G.gearOnHit(S, hero, hit.length);
+        atkHit(S, hero, hit, Math.round(atk(hero, basePct(id, p.shockPctColumn, hero)) * mo.hitMult * mo.dmgMult * mo.areaMult * crit), killed);
         S.fx.push({ type: "circle", x: t.x, y: t.y, r: p.shockRadiusM, age: 0, life: 0.35 });
         return `${gem(id).name} 震波 擊中 ${hit.length} 隻`;
       } };
@@ -130,11 +136,11 @@ window.G = window.G || {};
       const mo = p.mods;
       return { dur: (1 / hero.attacksPerSec + (p.extraTimeSec || 0)) / mo.speedMult, fire(killed) {
         let total = 0;
+        const crit = G.critMult(S, hero, id);
         for (const c of centers) {
           const hit = within(S, c, c.r);
           total += hit.length;
-          hitAll(S, hit, Math.round(atk(hero, c.pct) * mo.hitMult * mo.dmgMult * mo.areaMult), killed);
-          G.gearOnHit(S, hero, hit.length);
+          atkHit(S, hero, hit, Math.round(atk(hero, c.pct) * mo.hitMult * mo.dmgMult * mo.areaMult * crit), killed);
           S.fx.push({ type: "circle", x: c.x, y: c.y, r: c.r, age: 0, life: 0.4 });
         }
         return `${gem(id).name} 兩段共擊中 ${total} 隻`;
@@ -178,11 +184,10 @@ window.G = window.G || {};
       c = at; break;
     }
     if (!c) return null;
-    const mo = p.mods, k = mo.hitMult * mo.dmgMult * mo.areaMult;
+    const mo = p.mods;
     return { dur: 1 / (hero.attacksPerSec * (gem(id).attackSpeedPct || 100) / 100) / mo.speedMult, fire(killed) {
-      const hit = within(S, c, p.radiusM);
-      hitAll(S, hit, Math.round(atk(hero, basePct(id, p.slamPctColumn, hero)) * k), killed);
-      G.gearOnHit(S, hero, hit.length);
+      const hit = within(S, c, p.radiusM), k = mo.hitMult * mo.dmgMult * mo.areaMult * G.critMult(S, hero, id);
+      atkHit(S, hero, hit, Math.round(atk(hero, basePct(id, p.slamPctColumn, hero)) * k), killed);
       S.grounds.push({ x: c.x, y: c.y, r: p.radiusM, remain: p.delaySec, total: p.delaySec, name: gem(id).name,
         dmg: Math.round(atk(hero, basePct(id, p.aftershockPctColumn, hero)) * k) });
       S.fx.push({ type: "circle", x: c.x, y: c.y, r: p.radiusM, age: 0, life: 0.35 });
@@ -194,7 +199,7 @@ window.G = window.G || {};
   const basicPlan = (S, hero) => {
     if (!hero.attacksPerSec) return null;
     const t = G.pickTarget(S, hero);
-    return t && { id: "basic", cost: 0, dur: 1 / hero.attacksPerSec, fire(killed) { G.hitMonster(S, t, Math.round(G.weaponRoll(hero)), killed); G.gearOnHit(S, hero, 1); } };
+    return t && { id: "basic", cost: 0, dur: 1 / hero.attacksPerSec, fire(killed) { atkHit(S, hero, [t], Math.round(G.weaponRoll(hero) * G.critMult(S, hero, "basic")), killed); } };
   };
 
   G.heroSkills = hero => (DATA.skillPlay.order[hero.id] || []).filter(id => gem(id) && play(id));

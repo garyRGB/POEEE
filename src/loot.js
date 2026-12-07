@@ -10,9 +10,10 @@ window.G = window.G || {};
     return list[list.length - 1];
   };
 
-  G.rollRarity = function () {
+  // rarityPct：裝備的「增加 % 找到的物品稀有度」，魔法、稀有的權重 ×(1＋%)（接近 POE 的做法）
+  G.rollRarity = function (rarityPct = 0) {
     const R = DATA.loot.rarity;
-    return pickWeighted(Object.keys(R), k => R[k]);
+    return pickWeighted(Object.keys(R), k => R[k] * (k === "normal" ? 1 : 1 + rarityPct / 100));
   };
 
   // 把底材包成一件物品（開局武器也用這個：普通、沒有擲出來的詞綴）
@@ -21,14 +22,14 @@ window.G = window.G || {};
     implicits: G.rollImplicits(base), affixes });
 
   // 做出一件物品：選類別（照職業）→ 選底材（需求等級 ≤ 物品等級）→ 擲稀有度
-  G.makeItem = function (heroId, ilvl, rarity) {
+  G.makeItem = function (heroId, ilvl, rarity, rarityPct = 0) {
     const drops = DATA.loot.classDrops[heroId];
     for (let tries = 0; tries < 10; tries++) {
       const cls = pickWeighted(drops, d => d.weight).itemClass;
       const bases = DATA.items[cls].bases.filter(b => b.reqLevel <= ilvl && !DATA.loot.excludeBases.includes(b.id));
       if (!bases.length) continue; // 這類別還沒有這麼低等的底材，換一類
       const base = bases[Math.floor(Math.random() * bases.length)];
-      let r = rarity || G.rollRarity();
+      let r = rarity || G.rollRarity(rarityPct);
       const affixes = G.rollAffixes(cls, ilvl, r);
       if (r !== "normal" && !affixes.length) r = "normal"; // 一條詞綴都擲不到就是普通物品（POE 規則）
       return G.makeBaseItem(cls, base, ilvl, r, affixes);
@@ -41,7 +42,7 @@ window.G = window.G || {};
     const msgs = [];
     for (const m of killed) {
       if (Math.random() >= DATA.loot.dropChance) continue;
-      const it = G.makeItem(hero.id, m.level);
+      const it = G.makeItem(hero.id, m.level, null, (hero.gear || {}).rarity || 0);
       if (!it) continue;
       S.bag.unshift(it); // 新的放最前面
       msgs.push(`掉落：${DATA.loot.rarityName[it.rarity]} ${DATA.items[it.itemClass].name.replace(/（.*）/, "")}（${it.name}）`);

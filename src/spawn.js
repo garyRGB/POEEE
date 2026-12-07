@@ -13,6 +13,9 @@ window.G = window.G || {};
       maxLife: life,
       hp: life,
       attack: grow(type.baseAttack, type.attackGrowth, level),
+      damage: type.damage || { phys: 1 },                               // 一下傷害怎麼分類型（加起來 1）
+      accuracy: grow(type.baseAccuracy || 0, type.accuracyGrowth, level), // 命中：對角色閃避
+      evasion: grow(type.baseEvasion || 0, type.evasionGrowth, level),    // 閃避：對角色的攻擊
       attacksPerSec: type.attacksPerSec,
       atkTimer: 1 / type.attacksPerSec - (type.firstAttackSec ?? 1 / type.attacksPerSec), // 貼身後 firstAttackSec 秒打第一下
       moveSpeed: type.moveSpeed, meleeRangeM: type.meleeRangeM, radiusM: type.radiusM,
@@ -33,7 +36,9 @@ window.G = window.G || {};
     const n = Math.min(randInt(rules.packSize), rules.maxMonsters - S.monsters.length);
     if (n <= 0) return [];
     const dir = Math.floor(Math.random() * 8), base = G.spawnPoint(dir, rules.spawnOutsideM);
-    const type = types[Math.floor(Math.random() * types.length)];
+    const total = types.reduce((t, x) => t + (x.weight || 1), 0);
+    let r = Math.random() * total, type = types[types.length - 1];
+    for (const x of types) if ((r -= x.weight || 1) < 0) { type = x; break; }
     const born = [];
     for (let i = 0; i < n; i++) {
       const m = G.makeMonster(type, level);

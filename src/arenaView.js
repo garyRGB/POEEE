@@ -66,6 +66,10 @@ window.G = window.G || {};
       if (f.type === "ring") {
         ctx.strokeStyle = css("--chaos"); ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(p.x, p.y, f.r * pxPerM, 0, Math.PI * 2); ctx.stroke();
+      } else if (f.type === "crit") {
+        // 暴擊：角色頭上閃「暴擊」
+        ctx.fillStyle = css("--gold"); ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center";
+        ctx.fillText("暴擊", c.x, c.y - rules.heroRadiusM * pxPerM - 6 - (1 - a) * 8);
       } else if (f.type === "circle") {
 
         ctx.strokeStyle = css("--mana"); ctx.lineWidth = 2;

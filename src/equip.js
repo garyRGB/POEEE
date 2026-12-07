@@ -24,12 +24,14 @@ window.G = window.G || {};
     G.applyLevel(hero);
     S.hp = Math.min(S.hp, hero.maxLife); // 脫掉加生命的裝備，血不會超過上限
     S.mp = Math.min(S.mp, hero.maxMana);
+    S.es = Math.min(S.es || 0, hero.maxES);
   };
 
   // 物品的需求：[{ 名稱, 要多少, 角色有多少, 夠不夠, 會不會擋 }]
   G.itemReqs = function (hero, it) {
     const b = base(it), out = [{ name: "等級", need: b.reqLevel, have: hero.level, blocks: true }];
-    for (const [k, a, n] of ATTR) if (b[k]) out.push({ name: n, need: b[k], have: hero[a], blocks: DATA.rules.equip.checkAttributes });
+    const less = 1 - (G.itemTotals(it).local.less_attr_req || 0) / 100; // 「減少 % 能力值需求」
+    for (const [k, a, n] of ATTR) if (b[k]) out.push({ name: n, need: Math.round(b[k] * less), have: hero[a], blocks: DATA.rules.equip.checkAttributes });
     return out.map(r => ({ ...r, ok: r.have >= r.need }));
   };
   // 穿不上的原因（穿得上回傳 null）

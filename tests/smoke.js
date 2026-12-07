@@ -35,7 +35,9 @@ async function open(browser, url, opts = {}) {
     if (!window.G || !G.S) return;
     window.spawnOnly = dt => G.spawnTick(G.S, dt, DATA.rules, DATA.monsters, G.hero.level);
     // 清場：沒有怪、不再生怪、技能先關掉（測普通攻擊用；#14 的檢查會自己打開技能）
-    window.clearField = () => { G.S.monsters = []; G.S.target = null; G.S.packTimer = 999; G.S.pending = null; for (const k in G.S.skillOn) G.S.skillOn[k] = false; fixWeapon(); };
+    window.clearField = () => { G.S.monsters = []; G.S.target = null; G.S.packTimer = 999; G.S.pending = null; for (const k in G.S.skillOn) G.S.skillOn[k] = false; fixWeapon(); noCrit(); };
+    // 第 2 階段 #6 暴擊會讓傷害忽大忽小：舊檢查一律關掉暴擊（暴擊自己的檢查會用 G.realCritChance 打開）
+    window.noCrit = () => { if (!G.realCritChance) G.realCritChance = G.critChance; G.critChance = () => 0; };
     window.skillsOnly = ids => { for (const k in G.S.skillOn) G.S.skillOn[k] = ids.includes(k); G.S.pending = null; };
     // 在 (x, y) 公尺擺一隻怪；over 可以改這隻的基礎數值
     // 武器傷害固定成平均值（不隨機），檢查才算得準；木製棍棒 6～10 → 每下 8
@@ -874,15 +876,15 @@ const LOOT_CHECKS = [
     const ok = r.ids.every((id, i) => r.a[i] - r.b[i] === want[id]) && r.bar.includes(`Lv${r.a[0]}`);
     return ok || JSON.stringify(r);
   }],
-  ["第 2 階段 #6 還沒有作用的詞綴（抗性、閃避等）在背包標灰色「還沒有作用」，有作用的不標", async ({ page }) => {
+  ["第 2 階段 #6 還沒有作用的詞綴（精魂、暈眩等，遊戲裡還沒有對應系統）在背包標灰色「還沒有作用」，有作用的不標", async ({ page }) => {
     await page.evaluate(() => { const it = G.makeBaseItem("Rings", DATA.items.Rings.bases.find(x => x.id === "Iron_Ring"), 1); it.implicits = [];
-      it.affixes = [{ kind: "prefix", tier: 1, template: "+#最大生命", values: [10] }, { kind: "suffix", tier: 1, template: "+#%火焰抗性", values: [20] }];
+      it.affixes = [{ kind: "prefix", tier: 1, template: "+#最大生命", values: [10] }, { kind: "suffix", tier: 1, template: "+#精魂", values: [20] }];
       G.S.bag = [it]; G.drawBag(); });
     await page.click("#bagBtn");
     await page.click("#bagList .bagItem");
     const dead = await page.locator("#bagList .mods li.dead").allInnerTexts();
     const t = await page.locator("#bagList .mods").innerText();
-    return (dead.some(x => x.includes("火焰抗性") && x.includes("還沒有作用")) && !dead.some(x => x.includes("最大生命"))) || JSON.stringify({ dead, t });
+    return (dead.some(x => x.includes("精魂") && x.includes("還沒有作用")) && !dead.some(x => x.includes("最大生命"))) || JSON.stringify({ dead, t });
   }],
   ["第 2 階段 #6 實戰：換上好武器（決鬥者）／法術戒指（女巫），同樣 10 秒打出的傷害至少 1.5 倍", async ({ page }) => {
     const r = await page.evaluate(() => {
@@ -903,7 +905,7 @@ const MANA_CHECKS = [
   ["#8 魔力條在血條正下方（藍色），等級在名字右邊", async ({ page }) => {
     const r = await page.evaluate(() => {
       const hero = document.getElementById("heroTag");
-      const bars = [...hero.querySelectorAll(".hpb")];
+      const bars = [...hero.querySelectorAll(".hpb:not(.esb)")]; // 能量護盾條（第 2 階段 #6）在血條上面，不算
       const title = hero.querySelector(".nm");
       return {
         order: bars.map(b => b.querySelector("i").id).join(","),

@@ -29,6 +29,7 @@
     <canvas id="arenaCanvas" aria-label="戰場"></canvas>
     <div class="heroTag" id="heroTag">
       <div class="nm m"><span id="heroTitle"></span> <small class="lvTag">Lv<span id="lv"></span></small></div>
+      <div class="hpb esb" id="heroEsBar" hidden><i id="heroEs"></i><span id="heroEsText" class="num"></span></div>
       <div class="hpb"><i id="heroHp"></i><span id="heroHpText" class="num"></span></div>
       <div class="hpb mpb"><i id="heroMp"></i><span id="heroMpText" class="num"></span></div>
     </div>
@@ -88,7 +89,7 @@
     <h3>裝備配置</h3>
     <div class="doll" id="doll"></div>
     <div id="equipDetail"></div>
-    <p class="hint">現在能穿武器、胸甲、2 格戒指，其他格之後開放。灰色詞綴是「還沒有作用」（護甲、抗性、暴擊等之後才做）；重新整理會清空。</p>
+    <p class="hint">現在能穿武器、胸甲、2 格戒指，其他格之後開放。灰色詞綴是「還沒有作用」（遊戲裡還沒有對應的系統，例如精魂、暈眩）；重新整理會清空。</p>
     <div class="acts"><button class="btn line" data-close>關閉</button></div>
   </div>
 </div>
@@ -137,6 +138,7 @@
 <script src="src/affixes.js"></script>
 <script src="src/loot.js"></script>
 <script src="src/gear.js"></script>
+<script src="src/defence.js"></script>
 <script src="src/equip.js"></script>
 <script src="src/bagPanel.js"></script>
 <script src="src/equipPanel.js"></script>
