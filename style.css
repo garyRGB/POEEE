@@ -199,3 +199,18 @@ html,body{height:100%}
 .bagItem .mods .imp{color:var(--soft)}
 .bagItem .mods .sep{border-top:1px solid var(--line);margin:4px 0;height:0}
 .bagItem .mods em{font-style:normal;font-size:11px;color:var(--soft);margin-left:4px}
+/* 第 2 階段 #5 穿上 */
+.slot b small{display:block;font-size:11px;max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot.has{cursor:pointer}
+.slot.has b{color:var(--ink)}
+.slot.has.normal small{color:var(--normal)}
+.slot.has.magic small{color:var(--magic)}
+.slot.has.rare small{color:var(--rare)}
+.slot.picked::before{border-color:var(--gold)}
+.slot.off{opacity:.4}
+.equipActs{display:flex;gap:6px;margin-top:6px}
+.equipActs .btn{flex:1}
+.reqs{font-size:12px;color:var(--soft);margin:2px 0}
+.reqs .bad,.hint.bad{color:#d0533f}
+.reqs .warn{color:#c9a24a}
+.bagItem.cant b{opacity:.6}

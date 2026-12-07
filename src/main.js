@@ -11,6 +11,7 @@
     const rules = DATA.rules;
     G.applyTestMode(hero, rules);
     const S = G.createState(hero, rules);
+    G.initEquip(S, hero); // 開局武器穿在武器格（src/equip.js）
     G.S = S; G.hero = hero; // 給自動檢查讀狀態用
 
     document.getElementById("game").hidden = false;
@@ -24,7 +25,8 @@
     G.setupSocketPanel(S, hero);
     G.setupSkillRules(S, hero);
     G.setupDeathScreen(S, hero, rules);
-    G.setupBagPanel(S);
+    G.setupBagPanel(S, hero);
+    G.setupEquipPanel(S, hero);
 
     G.step = dt => {
       if (S.dead) return; // 沒有復活道具：停在死亡畫面，整個遊戲停住，按「復活」才繼續

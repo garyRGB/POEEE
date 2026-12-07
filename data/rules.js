@@ -19,6 +19,9 @@ DATA.rules = {
     revives: 0,              // 開局復活道具
     lifePct: 50              // 最大生命是正常的幾 %
   },
+  equip: {                  // 穿裝備（第 2 階段 #5）
+    checkAttributes: false   // 力量／敏捷／智慧需求要不要擋。POE2 會擋；天賦樹（第 3 階段）能加屬性之前先不擋，只顯示。等級需求一律照 POE2 擋
+  },
   autoRules: [
     { when: "hp_below_pct", value: 40, do: "use_potion" }
   ]

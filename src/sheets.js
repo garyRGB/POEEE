@@ -4,7 +4,7 @@ G.setupSheets = function () {
   const $ = id => document.getElementById(id);
   const open = id => { $(id).hidden = false; };
   $("charBtn").onclick = () => open("charSheet");
-  $("equipBtn").onclick = () => open("equipSheet");
+  // 「裝備」按鈕由 src/equipPanel.js 接（打開前要先重畫）
   document.querySelectorAll(".sheet").forEach(sheet => {
     sheet.addEventListener("click", e => {
       if (e.target === sheet || e.target.closest("[data-close]")) sheet.hidden = true;
