@@ -3,8 +3,10 @@ window.G = window.G || {};
 
 // 一件物品的詞綴清單：灰色是底材內建，藍色是擲出來的（標前綴／後綴、第幾階）。裝備頁也用這個
 G.itemMods = function (it) {
-  const imp = it.implicits.map(a => `<li class="imp">${G.affixText(a)}</li>`);
-  const exp = it.affixes.map(a => `<li>${G.affixText(a)} <em>${a.kind === "prefix" ? "前綴" : "後綴"} T${a.tier}</em></li>`);
+  // 還沒有作用的詞綴（data/gearStats.js 沒對到）標灰色，後面寫「還沒有作用」
+  const off = a => G.modActive(a) ? "" : ` <em class="na">還沒有作用</em>`;
+  const imp = it.implicits.map(a => `<li class="imp${G.modActive(a) ? "" : " dead"}">${G.affixText(a)}${off(a)}</li>`);
+  const exp = it.affixes.map(a => `<li${G.modActive(a) ? "" : ` class="dead"`}>${G.affixText(a)} <em>${a.kind === "prefix" ? "前綴" : "後綴"} T${a.tier}</em>${off(a)}</li>`);
   const rows = [...imp, ...(imp.length && exp.length ? [`<li class="sep"></li>`] : []), ...exp];
   return `<ul class="mods">${rows.join("") || `<li class="imp">沒有詞綴</li>`}</ul>`;
 };

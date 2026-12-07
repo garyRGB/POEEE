@@ -1,6 +1,6 @@
 // 啟動：檢查資料 → 選角 → 建立狀態、接上按鈕。各系統的規則放各自的檔案，這裡只負責串起來。
 (function () {
-  const need = ["classes", "character", "items", "loot", "affixes", "monsters", "rules", "skills", "supports", "skillPlay", "supportPlay"];
+  const need = ["classes", "character", "items", "loot", "affixes", "gearStats", "monsters", "rules", "skills", "supports", "skillPlay", "supportPlay"];
   const missing = need.filter(k => !window.DATA || !DATA[k]);
   if (missing.length) {
     reportError(`資料檔沒有載入：${missing.map(k => "data/" + k + ".js").join("、")}`);
@@ -35,6 +35,7 @@
       const killed = G.combatTick(S, dt, hero);
       S.castLog.push(...S.msgs.splice(0)); S.castLog.splice(0, S.castLog.length - 50); // 施放訊息留給 #19 戰鬥紀錄，戰場上只顯示擊倒、升級
       for (const msg of G.onKills(S, hero, killed, rules)) G.feed(msg);
+      G.gearOnKills(S, hero, killed); // 裝備的「擊殺回生命／魔力」
       for (const msg of G.reviveDrops(S, killed)) G.feed(msg);
       const loot = G.lootDrops(S, hero, killed);
       for (const msg of loot) G.feed(msg);

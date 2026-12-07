@@ -25,15 +25,16 @@ window.G = window.G || {};
     $("skillbar").innerHTML = G.heroSkills(hero).map(id => {
       const g = DATA.skills.gems[id], cost = G.skillCost(S, hero, id), n = S.sockets[id].filter(Boolean).length;
       const lit = S.lastCast && S.lastCast.id === id && S.lastCast.t > 0, off = S.skillOn[id] === false;
-      return `<span class="skill${lit ? " lit" : ""}${off ? " off" : ""}${S.mp < cost ? " poor" : ""}" data-skill="${id}">${g.name}<small>${cost ? cost + " 魔" : "免魔"}・Lv${G.gemLevel(id, hero.level)}${n ? "・" + "◆".repeat(n) : ""}</small></span>`;
+      return `<span class="skill${lit ? " lit" : ""}${off ? " off" : ""}${S.mp < cost ? " poor" : ""}" data-skill="${id}">${g.name}<small>${cost ? cost + " 魔" : "免魔"}・Lv${G.gemLevel(id, hero.level, G.gemBonus(hero, id))}${n ? "・" + "◆".repeat(n) : ""}</small></span>`;
     }).join("");
     if (G.drawArena) G.drawArena(S, hero, DATA.rules);
 
     $("stats").innerHTML = [
       ["武器", hero.weapon.name], ["生命", hero.maxLife],
-      ["武器傷害", hero.attacksPerSec ? G.weaponRange(hero.weapon).join("～") : "不能攻擊"], ["攻速", hero.attacksPerSec ? hero.attacksPerSec + "/秒" : "—"],
+      ["武器傷害", hero.attacksPerSec ? G.attackRange(hero).join("～") : "不能攻擊"], ["攻速", hero.attacksPerSec ? hero.attacksPerSec + "/秒" : "—"],
       ["魔力", hero.maxMana], ["回魔", hero.manaRegen + "/秒"],
-      ["力／敏／智", `${hero.str}／${hero.dex}／${hero.int}`], ["藥水回復", hero.potionHealPct + "%"]
+      ["力／敏／智", `${hero.str}／${hero.dex}／${hero.int}`], ["藥水回復", hero.potionHealPct + "%"],
+      ...G.gearStatRows(hero)
     ].map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join("");
   };
 

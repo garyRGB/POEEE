@@ -8,21 +8,22 @@ window.G = window.G || {};
   const play = id => DATA.skillPlay.skills[id];
 
   // 寶石等級：照 poe2db「需要等級」欄，人物等級到了就升（最多 20 級）
-  G.gemLevel = function (id, heroLevel) {
+  // bonus：裝備的「技能等級 +#」（src/gear.js），照 POE2 可以超過 20，最多到 poe2db 有的最後一級
+  G.gemLevel = function (id, heroLevel, bonus = 0) {
     let lv = 1;
     for (const r of gem(id).levels.rows) if (+r[1] <= heroLevel && +r[0] <= 20) lv = +r[0];
-    return lv;
+    return Math.min(lv + bonus, gem(id).levels.rows.length);
   };
 
   // 耗魔：照 poe2db 每級的「魔力」欄；沒有這欄的技能（法杖技能）是 0
-  G.skillManaCost = function (id, heroLevel) {
+  G.skillManaCost = function (id, heroLevel, bonus = 0) {
     const g = gem(id), col = g.levels.columns.indexOf("魔力");
     if (col < 0) return g.manaCost ? g.manaCost[0] : 0;
-    return +g.levels.rows[G.gemLevel(id, heroLevel) - 1][col];
+    return +g.levels.rows[G.gemLevel(id, heroLevel, bonus) - 1][col];
   };
 
   // 寶石現在這一級的那一列（照 poe2db；人物等級到了寶石就升級）
-  const gemRow = (id, hero) => gem(id).levels.rows[G.gemLevel(id, hero.level) - 1];
+  const gemRow = (id, hero) => gem(id).levels.rows[G.gemLevel(id, hero.level, G.gemBonus(hero, id)) - 1];
 
   // 攻擊技能：Base Damage 欄的第 n 個 %（負數從後面數），例如碎骨第 1 級 "100%, 100%, 100%, 200%"；會隨寶石等級變高
   const basePct = (id, n, hero) => {
@@ -34,9 +35,10 @@ window.G = window.G || {};
   const atk = (hero, pct) => pct * G.weaponRoll(hero);
 
   // 法術：直接用寶石這一級的傷害（例：混沌弩箭第 1 級 5～9），不看武器
+  // 再乘裝備的法術傷害加成（src/gear.js）
   const spellDmg = (id, hero) => {
-    const g = gem(id), col = g.levels.columns.findIndex(c => /造成 \d+ 至 \d+/.test(c));
-    return gemRow(id, hero)[col].split(",").map(Number);
+    const g = gem(id), col = g.levels.columns.findIndex(c => /造成 \d+ 至 \d+/.test(c)), k = G.spellMult(hero, id);
+    return gemRow(id, hero)[col].split(",").map(v => v * k);
   };
   G.spellDmg = spellDmg;
 
@@ -49,7 +51,7 @@ window.G = window.G || {};
   };
   G.skillEffective = eff;
   // 耗魔要算輔助寶石的消耗加成
-  G.skillCost = (S, hero, id) => Math.round(G.skillManaCost(id, hero.level) * G.skillMods(S, id).costMult);
+  G.skillCost = (S, hero, id) => Math.round(G.skillManaCost(id, hero.level, G.gemBonus(hero, id)) * G.skillMods(S, id).costMult);
 
   const hitAll = (S, list, dmg, killed) => { for (const m of list) G.hitMonster(S, m, dmg, killed); };
   const within = (S, c, r) => S.monsters.filter(m => m.hp > 0 && G.dist(m, c) <= r);
@@ -63,7 +65,7 @@ window.G = window.G || {};
   const PLAN = {
     projectile(S, hero, id, p) {
       const t = nearest(S, p.rangeM), mo = p.mods;
-      return t && { dur: gem(id).castTimeSec / mo.speedMult, fire(killed) {
+      return t && { dur: gem(id).castTimeSec / mo.speedMult / G.castSpeedMult(hero), fire(killed) {
         const [lo, hi] = spellDmg(id, hero), mult = mo.hitMult * mo.dmgMult;
         // 主目標＋額外投射物打最近的其他怪；每一發可以再連鎖
         const firsts = S.monsters.filter(m => m.hp > 0 && G.dist(m, HERO) <= p.rangeM)
@@ -95,7 +97,7 @@ window.G = window.G || {};
       if (!best || bn < (p.minTargets || 1)) return null;
       const c = { x: best.x, y: best.y };
       const mo = p.mods;
-      return { dur: gem(id).castTimeSec / mo.speedMult, fire(killed) {
+      return { dur: gem(id).castTimeSec / mo.speedMult / G.castSpeedMult(hero), fire(killed) {
         const hit = within(S, c, p.radiusM), [lo, hi] = spellDmg(id, hero);
         hitAll(S, hit, Math.round(rand(lo, hi) * mo.hitMult * mo.dmgMult * mo.areaMult), killed);
         S.fx.push({ type: "circle", x: c.x, y: c.y, r: p.radiusM, age: 0, life: 0.35 });
@@ -107,11 +109,13 @@ window.G = window.G || {};
       const mo = p.mods;
       return t && { dur: 1 / (hero.attacksPerSec * (gem(id).attackSpeedPct || 100) / 100) / mo.speedMult, fire(killed) {
         G.hitMonster(S, t, Math.round(atk(hero, basePct(id, p.hitPctColumn, hero)) * mo.hitMult * mo.dmgMult), killed);
+        G.gearOnHit(S, hero, 1);
         S.fx.push({ type: "bolt", x: t.x, y: t.y, age: 0, life: 0.2 });
         S.shockCount = (S.shockCount || 0) + 1;
         if (S.shockCount % p.shockEvery) return;
         const hit = within(S, t, p.shockRadiusM);
         hitAll(S, hit, Math.round(atk(hero, basePct(id, p.shockPctColumn, hero)) * mo.hitMult * mo.dmgMult * mo.areaMult), killed);
+        G.gearOnHit(S, hero, hit.length);
         S.fx.push({ type: "circle", x: t.x, y: t.y, r: p.shockRadiusM, age: 0, life: 0.35 });
         return `${gem(id).name} 震波 擊中 ${hit.length} 隻`;
       } };
@@ -130,6 +134,7 @@ window.G = window.G || {};
           const hit = within(S, c, c.r);
           total += hit.length;
           hitAll(S, hit, Math.round(atk(hero, c.pct) * mo.hitMult * mo.dmgMult * mo.areaMult), killed);
+          G.gearOnHit(S, hero, hit.length);
           S.fx.push({ type: "circle", x: c.x, y: c.y, r: c.r, age: 0, life: 0.4 });
         }
         return `${gem(id).name} 兩段共擊中 ${total} 隻`;
@@ -151,8 +156,8 @@ window.G = window.G || {};
       if (d < bd) { best = m; bd = d; }
     }
     const mo = p.mods;
-    return best && { dur: gem(id).castTimeSec / mo.speedMult, fire() {
-      G.applyContagion(best, dotPerSec(id, hero) * mo.dmgMult, p.durationSec, 0, p.spreadRadiusM);
+    return best && { dur: gem(id).castTimeSec / mo.speedMult / G.castSpeedMult(hero), fire() {
+      G.applyContagion(best, dotPerSec(id, hero) * G.spellMult(hero, id) * mo.dmgMult, p.durationSec, 0, p.spreadRadiusM);
       S.fx.push({ type: "ring", x: best.x, y: best.y, r: 0.5, age: 0, life: 0.3 });
       return `${gem(id).name} 感染 1 隻`;
     } };
@@ -177,6 +182,7 @@ window.G = window.G || {};
     return { dur: 1 / (hero.attacksPerSec * (gem(id).attackSpeedPct || 100) / 100) / mo.speedMult, fire(killed) {
       const hit = within(S, c, p.radiusM);
       hitAll(S, hit, Math.round(atk(hero, basePct(id, p.slamPctColumn, hero)) * k), killed);
+      G.gearOnHit(S, hero, hit.length);
       S.grounds.push({ x: c.x, y: c.y, r: p.radiusM, remain: p.delaySec, total: p.delaySec, name: gem(id).name,
         dmg: Math.round(atk(hero, basePct(id, p.aftershockPctColumn, hero)) * k) });
       S.fx.push({ type: "circle", x: c.x, y: c.y, r: p.radiusM, age: 0, life: 0.35 });
@@ -188,7 +194,7 @@ window.G = window.G || {};
   const basicPlan = (S, hero) => {
     if (!hero.attacksPerSec) return null;
     const t = G.pickTarget(S, hero);
-    return t && { id: "basic", cost: 0, dur: 1 / hero.attacksPerSec, fire(killed) { G.hitMonster(S, t, Math.round(G.weaponRoll(hero)), killed); } };
+    return t && { id: "basic", cost: 0, dur: 1 / hero.attacksPerSec, fire(killed) { G.hitMonster(S, t, Math.round(G.weaponRoll(hero)), killed); G.gearOnHit(S, hero, 1); } };
   };
 
   G.heroSkills = hero => (DATA.skillPlay.order[hero.id] || []).filter(id => gem(id) && play(id));

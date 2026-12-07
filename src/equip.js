@@ -15,12 +15,15 @@ window.G = window.G || {};
     G.applyEquip(S, hero);
   };
 
-  // 穿著的東西 → 角色身上的武器數值（攻擊、攻速）。詞綴加成是 #6 的事
+  // 穿著的東西 → 角色數值（src/gear.js 算詞綴：武器 local、角色 global），再照等級重算生命、魔力
   G.applyEquip = function (S, hero) {
-    const w = S.equip.weapon;
-    hero.weapon = base(w);
+    const w = S.equip.weapon, t = G.gearTotals(S.equip);
+    hero.gear = t.global;
+    hero.weapon = G.effectiveWeapon(base(w), t.local, t.global);
     hero.twoHanded = DATA.items[w.itemClass].hands === 2;
     G.applyLevel(hero);
+    S.hp = Math.min(S.hp, hero.maxLife); // 脫掉加生命的裝備，血不會超過上限
+    S.mp = Math.min(S.mp, hero.maxMana);
   };
 
   // 物品的需求：[{ 名稱, 要多少, 角色有多少, 夠不夠, 會不會擋 }]

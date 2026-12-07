@@ -14,17 +14,21 @@ window.G = window.G || {};
     for (const k of DMG) if (w && w[k]) { lo += w[k][0]; hi += w[k][1]; }
     return [lo, hi];
   };
+  // 武器打一下：每種傷害各擲一次，再乘裝備的增加 %（src/gear.js）
   G.weaponRoll = function (hero) {
-    const [lo, hi] = G.weaponRange(hero.weapon);
-    return lo + Math.random() * (hi - lo);
+    let v = 0;
+    for (const k of DMG) { const r = hero.weapon && hero.weapon[k]; if (r) v += (r[0] + Math.random() * (r[1] - r[0])) * G.attackTypeMult(hero, k); }
+    return v;
   };
 
   G.applyLevel = function (hero) {
-    const c = C(), a = c.classes[hero.id], L = hero.level;
-    hero.str = a.str; hero.dex = a.dex; hero.int = a.int;
-    hero.maxLife = Math.round((c.lifeBase + c.lifePerLevel * (L - 1) + c.lifePerStr * a.str) * (hero.lifeMult || 1));
-    hero.maxMana = c.manaBase + c.manaPerLevel * (L - 1) + c.manaPerInt * a.int;
-    hero.manaRegen = +(hero.maxMana * c.manaRegenPctPerSec / 100).toFixed(2);
+    const c = C(), a = c.classes[hero.id], L = hero.level, g = hero.gear || {}; // g：裝備加的（src/gear.js）
+    const all = g.all_attr || 0;
+    hero.str = a.str + (g.str || 0) + all; hero.dex = a.dex + all; hero.int = a.int + (g.int || 0) + all;
+    hero.maxLife = Math.round((c.lifeBase + c.lifePerLevel * (L - 1) + c.lifePerStr * hero.str + (g.life || 0)) * (1 + (g.inc_life || 0) / 100) * (hero.lifeMult || 1));
+    hero.maxMana = Math.round((c.manaBase + c.manaPerLevel * (L - 1) + c.manaPerInt * hero.int + (g.mana || 0)) * (1 + (g.inc_mana || 0) / 100));
+    hero.manaRegen = +(hero.maxMana * c.manaRegenPctPerSec / 100 * (1 + (g.inc_mana_regen || 0) / 100)).toFixed(2);
+    hero.lifeRegen = g.life_regen || 0;
     if (!hero.weapon) hero.weapon = G.findItem(hero.cls.startWeapon.itemClass, hero.cls.startWeapon.id);
     hero.attacksPerSec = hero.weapon.aps || 0;            // 法杖沒有攻速＝不能普通攻擊
     const [lo, hi] = G.weaponRange(hero.weapon);

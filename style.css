@@ -214,3 +214,6 @@ html,body{height:100%}
 .reqs .bad,.hint.bad{color:#d0533f}
 .reqs .warn{color:#c9a24a}
 .bagItem.cant b{opacity:.6}
+/* 第 2 階段 #6：還沒有作用的詞綴 */
+.bagItem .mods .dead{color:var(--soft);opacity:.55}
+.bagItem .mods em.na{color:var(--soft)}

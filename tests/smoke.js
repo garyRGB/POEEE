@@ -43,6 +43,10 @@ async function open(browser, url, opts = {}) {
     // POE2 角色數值（data/character.js）：某職業某等級的生命、魔力
     window.poeLife = (id, lv) => { const c = DATA.character; return c.lifeBase + c.lifePerLevel * (lv - 1) + c.lifePerStr * c.classes[id].str; };
     window.poeMana = (id, lv) => { const c = DATA.character; return c.manaBase + c.manaPerLevel * (lv - 1) + c.manaPerInt * c.classes[id].int; };
+    // 第 2 階段 #6：做一件指定詞綴的裝備並穿上。底材用 bases[idx]（戒指 1 用鐵戒指，需求 Lv1）；內建詞綴拿掉，只看 mods [[template, 數值...]]
+    window.gearItem = (cls, idx, mods, slot) => { const b = cls === "Rings" ? DATA.items.Rings.bases.find(x => x.id === "Iron_Ring") : DATA.items[cls].bases[idx];
+      const it = G.makeBaseItem(cls, b, 1); it.implicits = []; it.affixes = mods.map(([t, ...v]) => ({ kind: "prefix", tier: 1, template: t, values: v }));
+      G.S.bag.unshift(it); const e = G.equipItem(G.S, G.hero, it.uid, slot); if (e) throw new Error(e); return it; };
     window.place = (x, y, over = {}) => { const m = G.makeMonster({ ...DATA.monsters[0], ...over }, G.hero.level); m.x = x; m.y = y; G.S.monsters.push(m); return m; };
   });
   return { page, errors };
@@ -800,6 +804,97 @@ const LOOT_CHECKS = [
     const a = await page.evaluate(() => ({ body: G.S.equip.body, top: G.S.bag[0] && G.S.bag[0].uid, u }));
     const slot = await page.locator('#doll [data-key="body"]').innerText();
     return (name.includes("殘破長袍") && a.body === null && a.top === a.u && !slot.includes("殘破長袍")) || JSON.stringify({ name, a, slot });
+  }],
+  // 第 2 階段 #6 數值生效（gearItem 見最上面 open()）
+  ["第 2 階段 #6 武器 local 詞綴照 POE2：附加物理先加、再乘增加 % 物理；攻速 × (1＋增加 %)；只改這把武器", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      gearItem("One_Hand_Maces", 0, [["附加#至#物理傷害", 4, 6], ["增加#%物理傷害", 50], ["增加#%攻擊速度", 10]]);
+      return { phys: G.hero.weapon.phys, aps: G.hero.attacksPerSec };
+    });
+    // 木製棍棒 6～10、1.45：(6＋4)×1.5＝15、(10＋6)×1.5＝24；1.45 × 1.1 ≈ 1.6
+    return (r.phys[0] === 15 && r.phys[1] === 24 && Math.abs(r.aps - 1.595) < 0.01) || JSON.stringify(r);
+  }],
+  ["第 2 階段 #6 戒指「攻擊附加」加到攻擊上，但不吃武器的 local 增加 %；元素 % 只乘元素那部分", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      gearItem("One_Hand_Maces", 0, [["增加#%物理傷害", 100]]);
+      gearItem("Rings", 0, [["攻擊附加#至#物理傷害", 2, 2], ["攻擊附加#至#火焰傷害", 10, 10], ["增加#%火焰傷害", 50]], "ring1");
+      gearItem("Rings", 0, [["增加#%攻擊元素傷害", 50]], "ring2");
+      const w = G.hero.weapon; G.hero.weapon = { ...w, phys: [20, 20] };
+      const roll = G.weaponRoll(G.hero); G.hero.weapon = w;
+      return { phys: w.phys, fire: w.fire, roll };
+    });
+    // 物理 (6～10)×2＋2 ＝ 14～22；火焰 10 × (1＋50%＋50%) ＝ 20 → 物理固定 20 時一下 ＝ 40
+    return (r.phys[0] === 14 && r.phys[1] === 22 && r.fire[0] === 10 && Math.abs(r.roll - 40) < 1e-9) || JSON.stringify(r);
+  }],
+  ["第 2 階段 #6 法術：增加 % 法術傷害＋這招的類型（混沌、法術物理）加總，再乘「獲得額外傷害」；施法速度讓出手變快", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const base = G.spellDmg("Chaos_Bolt", G.hero)[1], bb = G.spellDmg("Bone_Blast", G.hero)[1];
+      gearItem("Wands", 0, [["增加#%法術傷害", 40], ["增加#%混沌傷害", 60], ["獲得等同於傷害#%的額外冰冷傷害", 20], ["增加#%施法速度", 25]]);
+      return { cb: G.spellDmg("Chaos_Bolt", G.hero)[1] / base, bb: G.spellDmg("Bone_Blast", G.hero)[1] / bb, cast: G.castSpeedMult(G.hero) };
+    });
+    // 混沌弩箭：(1＋40%＋60%)×1.2 ＝ 2.4；骨之爆破（物理）：1.4 × 1.2 ＝ 1.68
+    return (Math.abs(r.cb - 2.4) < 1e-9 && Math.abs(r.bb - 1.68) < 1e-9 && r.cast === 1.25) || JSON.stringify(r);
+  }],
+  ["第 2 階段 #6 生命、魔力：+生命、+力量（每點 2 生命）、+智慧（每點 2 魔力）、+全部能力值、魔力回復率；脫掉就回原值", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const h = G.hero, b = { life: h.maxLife, mana: h.maxMana, regen: h.manaRegen };
+      gearItem("Body_Armours_str", 0, [["+#最大生命", 30], ["+#點力量", 5], ["+#點智慧", 10]]);
+      gearItem("Rings", 0, [["+#最大魔力", 20], ["+#點全部能力值", 3], ["增加#%魔力回復率", 50]], "ring1");
+      const a = { life: h.maxLife, mana: h.maxMana, regen: h.manaRegen, str: h.str };
+      G.S.hp = h.maxLife;
+      G.unequip(G.S, h, "body"); G.unequip(G.S, h, "ring1");
+      return { b, a, back: { life: h.maxLife, mana: h.maxMana }, hp: G.S.hp };
+    });
+    const wantMana = r.b.mana + 20 + 2 * 13;
+    return (r.a.life === r.b.life + 30 + 2 * 8 && r.a.mana === wantMana && Math.abs(r.a.regen - wantMana * 0.04 * 1.5) < 0.01 &&
+      r.back.life === r.b.life && r.back.mana === r.b.mana && r.hp === r.b.life) || JSON.stringify(r);
+  }],
+  ["第 2 階段 #6 回復：每秒生命回復、擊殺回生命／魔力、武器攻擊擊中回生命", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const S = G.S, h = G.hero; clearField();
+      gearItem("Rings", 0, [["#每秒生命回復", 10], ["每個被擊殺的敵人，獲得#生命", 5], ["每個被擊殺的敵人，獲得#魔力", 3]], "ring1");
+      S.hp = 10; G.manaTick(S, h, 1); const regen = S.hp - 10;
+      S.hp = 10; S.mp = 0; h.manaRegen = 0; G.gearOnKills(S, h, [{}, {}]); const kill = [S.hp - 10, S.mp];
+      gearItem("One_Hand_Maces", 0, [["每擊中一名敵人，獲得#生命", 4]]); h.lifeRegen = 0;
+      fixWeapon(); S.hp = 10; S.potions = 0; const m = place(1, 0, { baseLife: 99999 }); m.attack = 0; for (let i = 0; i < 20; i++) G.step(0.05);
+      return { regen, kill, hit: S.hp - 10, aps: h.attacksPerSec };
+    });
+    // 1 秒內 1.45 下 → 至少打中 1 下（每下 +4）
+    return (Math.abs(r.regen - 10) < 1e-9 && r.kill[0] === 10 && r.kill[1] === 6 && r.hit >= 4 && r.hit % 4 === 0) || JSON.stringify(r);
+  }],
+  ["第 2 階段 #6 技能等級 +#：「全部法術」加女巫三招、「混沌法術」只加混沌招；「近戰」加決鬥者三招；技能列顯示新等級", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const h = G.hero, ids = G.heroSkills(h), lv = () => ids.map(id => G.gemLevel(id, h.level, G.gemBonus(h, id)));
+      const b = lv();
+      gearItem("Wands", 0, [["全部法術技能等級+#", 2], ["全部混沌法術技能等級+#", 1], ["全部近戰技能的等級+#", 1]]);
+      G.render(G.S, h);
+      return { ids, b, a: lv(), bar: document.getElementById("skillbar").innerText };
+    });
+    const want = { Chaos_Bolt: 3, Contagion: 3, Bone_Blast: 2, Boneshatter: 1, Rolling_Slam: 1, Earthquake: 1 };
+    const ok = r.ids.every((id, i) => r.a[i] - r.b[i] === want[id]) && r.bar.includes(`Lv${r.a[0]}`);
+    return ok || JSON.stringify(r);
+  }],
+  ["第 2 階段 #6 還沒有作用的詞綴（抗性、閃避等）在背包標灰色「還沒有作用」，有作用的不標", async ({ page }) => {
+    await page.evaluate(() => { const it = G.makeBaseItem("Rings", DATA.items.Rings.bases.find(x => x.id === "Iron_Ring"), 1); it.implicits = [];
+      it.affixes = [{ kind: "prefix", tier: 1, template: "+#最大生命", values: [10] }, { kind: "suffix", tier: 1, template: "+#%火焰抗性", values: [20] }];
+      G.S.bag = [it]; G.drawBag(); });
+    await page.click("#bagBtn");
+    await page.click("#bagList .bagItem");
+    const dead = await page.locator("#bagList .mods li.dead").allInnerTexts();
+    const t = await page.locator("#bagList .mods").innerText();
+    return (dead.some(x => x.includes("火焰抗性") && x.includes("還沒有作用")) && !dead.some(x => x.includes("最大生命"))) || JSON.stringify({ dead, t });
+  }],
+  ["第 2 階段 #6 實戰：換上好武器（決鬥者）／法術戒指（女巫），同樣 10 秒打出的傷害至少 1.5 倍", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const S = G.S, h = G.hero;
+      const dps = () => { clearField(); if (h.id === "witch") skillsOnly(["Chaos_Bolt"]); S.mp = 9999; h.maxMana = 9999; S.hp = 9999; h.maxLife = 9999;
+        const m = place(1, 0, { baseLife: 99999 }); m.attack = 0; for (let i = 0; i < 200; i++) G.step(0.05); return m.maxLife - m.hp; };
+      const before = dps();
+      if (h.id === "witch") gearItem("Rings", 0, [["增加#%法術傷害", 40], ["增加#%混沌傷害", 30]], "ring1");
+      else gearItem("One_Hand_Maces", 0, [["附加#至#物理傷害", 8, 12], ["增加#%物理傷害", 60], ["增加#%攻擊速度", 15]]);
+      return { before, after: dps() };
+    });
+    return r.after >= r.before * 1.5 || JSON.stringify(r);
   }],
 ];
 
