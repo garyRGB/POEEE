@@ -701,6 +701,106 @@ const LOOT_CHECKS = [
     const t = await page.locator("#bagList").innerText();
     return t.includes("背包是空的") || t;
   }],
+  // 第 2 階段 #5 穿上（helper：用底材 id 做一件物品放進背包、把角色升到 lv）
+  ["第 2 階段 #5 開局武器穿在武器格：裝備頁看得到名字，點了看詞綴；武器不能卸下", async ({ page }) => {
+    const r = await page.evaluate(() => ({ eq: G.S.equip.weapon && G.S.equip.weapon.baseId, want: G.hero.cls.startWeapon.id, name: G.hero.weapon.name, err: G.unequip(G.S, G.hero, "weapon") }));
+    await page.click("#equipBtn");
+    const slot = await page.locator('#doll [data-key="weapon"]').innerText();
+    await page.click('#doll [data-key="weapon"]');
+    const d = await page.locator("#equipDetail").innerText();
+    return (r.eq === r.want && slot.includes(r.name) && r.err && d.includes("不能卸下") && await page.locator("[data-unequip]").count() === 0) || JSON.stringify({ r, slot, d });
+  }],
+  ["第 2 階段 #5 背包按「穿上」換武器：舊武器回背包，角色的武器、攻擊、攻速跟著變", async ({ page }) => {
+    await page.evaluate(() => {
+      G.hero.level = 40; G.applyLevel(G.hero);
+      const cls = G.hero.id === "witch" ? "Wands" : "Two_Hand_Maces";
+      const b = DATA.items[cls].bases.filter(x => x.reqLevel <= 40).pop();
+      G.S.bag = [G.makeBaseItem(cls, b, 40)]; G.drawBag();
+    });
+    const before = await page.evaluate(() => ({ name: G.hero.weapon.name, old: G.S.equip.weapon.uid, atk: G.hero.attack, aps: G.hero.attacksPerSec }));
+    await page.click("#bagBtn");
+    await page.click("#bagList .bagItem");
+    await page.click("#bagList [data-equip]");
+    const a = await page.evaluate(() => ({ name: G.hero.weapon.name, eq: G.S.equip.weapon.baseId, bag: G.S.bag.map(x => x.uid), atk: G.hero.attack, aps: G.hero.attacksPerSec, want: G.findItem(G.S.equip.weapon.itemClass, G.S.equip.weapon.baseId) }));
+    const statsOk = a.want.aps ? (a.aps === a.want.aps && a.atk > before.atk) : a.aps === 0;
+    return (a.name !== before.name && a.name === a.want.name && a.bag.length === 1 && a.bag[0] === before.old && statsOk) || JSON.stringify({ before, a });
+  }],
+  ["第 2 階段 #5 等級不夠穿不上：寫原因、沒有「穿上」按鈕，背包和身上都不變", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const b = DATA.items.Body_Armours_str.bases.find(x => x.reqLevel >= 10);
+      G.S.bag = [G.makeBaseItem("Body_Armours_str", b, 60)]; G.drawBag();
+      return { err: G.equipItem(G.S, G.hero, G.S.bag[0].uid), body: G.S.equip.body, n: G.S.bag.length };
+    });
+    await page.click("#bagBtn");
+    await page.click("#bagList .bagItem");
+    const t = await page.locator("#bagList").innerText();
+    return (/等級不夠/.test(r.err) && r.body === null && r.n === 1 && t.includes("穿不上") && await page.locator("#bagList [data-equip]").count() === 0) || JSON.stringify({ r, t });
+  }],
+  ["第 2 階段 #5 屬性需求先不擋（Gary 2026-12-07）：顯示「先不擋」照樣穿；data/rules.js 的 equip.checkAttributes 改 true 就擋", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      G.hero.level = 60; G.applyLevel(G.hero);
+      const b = DATA.items.Body_Armours_str.bases.find(x => x.reqStr > G.hero.str && x.reqLevel <= 60);
+      const mk = () => G.makeBaseItem("Body_Armours_str", b, 60);
+      G.S.bag = [mk()]; G.drawBag();
+      return { b: b.name };
+    });
+    await page.click("#bagBtn");
+    await page.click("#bagList .bagItem");
+    const t = await page.locator("#bagList").innerText();
+    await page.click("#bagList [data-equip]");
+    const r2 = await page.evaluate(() => {
+      const worn = G.S.equip.body && G.S.equip.body.baseId;
+      DATA.rules.equip.checkAttributes = true;
+      const b = G.findItem(G.S.equip.body.itemClass, G.S.equip.body.baseId);
+      G.S.bag = [G.makeBaseItem("Body_Armours_str", b, 60)];
+      const err = G.equipItem(G.S, G.hero, G.S.bag[0].uid);
+      DATA.rules.equip.checkAttributes = false;
+      return { worn, err };
+    });
+    return (t.includes("先不擋") && r2.worn && /力量不夠/.test(r2.err)) || JSON.stringify({ r, t, r2 });
+  }],
+  ["第 2 階段 #5 戒指 2 格：第一顆穿左、第二顆穿右；兩格都滿時選「換掉右戒指」，換下的回背包", async ({ page }) => {
+    await page.evaluate(() => {
+      G.hero.level = 60; G.applyLevel(G.hero);
+      const b = DATA.items.Rings.bases.find(x => x.id === "Ruby_Ring");
+      G.S.bag = [1, 2, 3].map(() => G.makeBaseItem("Rings", b, 60));
+      window.ringUids = G.S.bag.map(x => x.uid);
+      G.equipItem(G.S, G.hero, ringUids[0]); G.equipItem(G.S, G.hero, ringUids[1]); G.drawBag();
+    });
+    const lr = await page.evaluate(() => [G.S.equip.ring1.uid, G.S.equip.ring2.uid, G.equipItem(G.S, G.hero, ringUids[2])]);
+    await page.click("#bagBtn");
+    await page.click("#bagList .bagItem");
+    const btns = await page.locator("#bagList [data-equip]").allInnerTexts();
+    await page.click('#bagList [data-slot="ring2"]');
+    const a = await page.evaluate(() => ({ l: G.S.equip.ring1.uid, r: G.S.equip.ring2.uid, bag: G.S.bag.map(x => x.uid) }));
+    const u = await page.evaluate(() => ringUids);
+    return (lr[0] === u[0] && lr[1] === u[1] && lr[2] === "pick" && btns.length === 2 && btns.join().includes("左戒指") && btns.join().includes("右戒指") &&
+      a.l === u[0] && a.r === u[2] && a.bag.length === 1 && a.bag[0] === u[1]) || JSON.stringify({ lr, btns, a, u });
+  }],
+  ["第 2 階段 #5 穿雙手錘時副手格變灰（雙手武器停用）；換回單手就恢復", async ({ page }) => {
+    await page.evaluate(() => {
+      G.hero.level = 10; G.applyLevel(G.hero);
+      G.S.bag = [G.makeBaseItem("Two_Hand_Maces", DATA.items.Two_Hand_Maces.bases[0], 10)];
+      G.equipItem(G.S, G.hero, G.S.bag[0].uid);
+    });
+    await page.click("#equipBtn");
+    const off = await page.locator('#doll .slot.off[data-key="offhand"]').innerText().catch(() => "");
+    await page.click("#equipSheet [data-close]");
+    await page.evaluate(() => { G.S.bag = [G.makeBaseItem("One_Hand_Maces", DATA.items.One_Hand_Maces.bases[0], 10)]; G.equipItem(G.S, G.hero, G.S.bag[0].uid); });
+    await page.click("#equipBtn");
+    const back = await page.locator("#doll .slot.off").count();
+    return (off.includes("停用") && back === 0) || JSON.stringify({ off, back });
+  }],
+  ["第 2 階段 #5 裝備頁點胸甲按「卸下」：放回背包最上面，格子變空", async ({ page }) => {
+    await page.evaluate(() => { G.S.bag = [G.makeBaseItem("Body_Armours_int", DATA.items.Body_Armours_int.bases[0], 1)]; window.u = G.S.bag[0].uid; G.equipItem(G.S, G.hero, u); });
+    await page.click("#equipBtn");
+    const name = await page.locator('#doll [data-key="body"]').innerText();
+    await page.click('#doll [data-key="body"]');
+    await page.click("[data-unequip]");
+    const a = await page.evaluate(() => ({ body: G.S.equip.body, top: G.S.bag[0] && G.S.bag[0].uid, u }));
+    const slot = await page.locator('#doll [data-key="body"]').innerText();
+    return (name.includes("殘破長袍") && a.body === null && a.top === a.u && !slot.includes("殘破長袍")) || JSON.stringify({ name, a, slot });
+  }],
 ];
 
 // #8 魔力

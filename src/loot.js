@@ -15,6 +15,11 @@ window.G = window.G || {};
     return pickWeighted(Object.keys(R), k => R[k]);
   };
 
+  // 把底材包成一件物品（開局武器也用這個：普通、沒有擲出來的詞綴）
+  G.makeBaseItem = (cls, base, ilvl, r = "normal", affixes = []) => ({ uid: nextUid++, itemClass: cls, baseId: base.id,
+    name: G.itemName(base, r, affixes), slot: DATA.items[cls].slot, rarity: r, ilvl, reqLevel: base.reqLevel,
+    implicits: G.rollImplicits(base), affixes });
+
   // 做出一件物品：選類別（照職業）→ 選底材（需求等級 ≤ 物品等級）→ 擲稀有度
   G.makeItem = function (heroId, ilvl, rarity) {
     const drops = DATA.loot.classDrops[heroId];
@@ -26,8 +31,7 @@ window.G = window.G || {};
       let r = rarity || G.rollRarity();
       const affixes = G.rollAffixes(cls, ilvl, r);
       if (r !== "normal" && !affixes.length) r = "normal"; // 一條詞綴都擲不到就是普通物品（POE 規則）
-      return { uid: nextUid++, itemClass: cls, baseId: base.id, name: G.itemName(base, r, affixes), slot: DATA.items[cls].slot,
-        rarity: r, ilvl, reqLevel: base.reqLevel, implicits: G.rollImplicits(base), affixes };
+      return G.makeBaseItem(cls, base, ilvl, r, affixes);
     }
     return null;
   };

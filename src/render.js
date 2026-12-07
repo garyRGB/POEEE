@@ -2,12 +2,11 @@
 window.G = window.G || {};
 (function () {
   const $ = id => document.getElementById(id);
-  const SLOTS = ["武器", "頭部", "副手", "手套", "胸甲", "項鍊", "戒指", "腰帶", "戒指", "", "鞋子", ""];
 
   G.renderStatic = function (hero) {
     $("heroName").textContent = hero.name;
     $("heroTitle").textContent = hero.name;
-    $("doll").innerHTML = SLOTS.map(n => n ? `<div class="slot"><b>${n}</b></div>` : "<div></div>").join("");
+    // 裝備格由 src/equipPanel.js 畫
   };
 
   G.render = function (S, hero) {
