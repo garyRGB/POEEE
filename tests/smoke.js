@@ -1614,6 +1614,13 @@ const SKILLRULE_CHECKS = [
     report(name, (a.rev === 0 && a.shown === "0" && a.life === a.base / 2 && a.hp === a.life && Math.abs(a.up - 0.5) < 0.01 && a.name.includes("測試版") && b.rev === 5 && b.life === a.base && !b.name.includes("測試版")) || JSON.stringify({ a, b }));
   }
 
+  // 第 2 階段 6j：模擬真人玩的工具（tools/simulate.js）要能跑：放置 5 分鐘、每個職業 1 次，兩個職業都印出中位數
+  {
+    const out = require("child_process").spawnSync(process.execPath, [path.join(ROOT, "tools/simulate.js"), "5", "2", "1"], { encoding: "utf8", env: process.env, timeout: 120000 });
+    const txt = (out.stdout || "") + (out.stderr || "");
+    report("第 2 階段 6j 模擬工具 tools/simulate.js 跑得動（5 分鐘、兩個職業都有結果、沒有頁面錯誤）", (out.status === 0 && /witch 中位數/.test(txt) && /duelist 中位數/.test(txt) && !/頁面錯誤/.test(txt)) || txt.slice(0, 400));
+  }
+
   // 資料檔寫錯時，畫面要說錯在哪個檔案
   const broken = await open(browser, url, {
     route: { match: /data\/rules\.js$/, handler: r => r.fulfill({ contentType: "text/javascript", body: "DATA.rules = { maxMonsters: 60,, };" }) }

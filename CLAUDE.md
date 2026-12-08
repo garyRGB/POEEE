@@ -13,6 +13,7 @@
 | 介面樣板（舊） | repo 根目錄 `ui_10051618.html` | 天賦樹、裝備格、彈出頁的樣子還是參考這個 |
 | poe2db 爬蟲 | repo 的 `tools/crawl_poe2db.py` | 產生 `data/skills.js`、`data/supports.js`；換技能就改清單重跑 `python3 tools/crawl_poe2db.py` |
 | poe2db 裝備爬蟲 | repo 的 `tools/crawl_items.py` | 產生 `data/items.js`（底材）、`data/affixes.js`（詞綴）、`data/character.js`（角色基礎數值）；加部位就改清單重跑 `python3 tools/crawl_items.py` |
+| 模擬真人玩 | repo 的 `tools/simulate.js` | 調數值前先跑：`NODE_PATH=$(npm root -g) node tools/simulate.js 60 10 6`（放置 60 分鐘、每 10 分鐘換裝、每職業 6 次）；試別的怪物數值加 `MON="attackGrowth=0.3"` |
 | 遊戲網址 | https://garyrgb.github.io/POEEE/ | GitHub Pages，推上 `main` 約 1～2 分鐘後更新 |
 | GitHub repo | https://github.com/garyRGB/POEEE （公開） | 手機 Claude App 的 Code 分頁選這個 repo、分支 `main` |
 | Code 分頁入口 | https://claude.ai/code | 手機上是 Claude App 的「Code」分頁 |
